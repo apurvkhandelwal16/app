@@ -407,6 +407,9 @@ print('Test data cleaned up');
             
             results_success = self.test_test_results_endpoints()
             
+            # Test logout at the end
+            logout_success = self.test_logout()
+            
             # Print summary
             self.log(f"\n📊 Test Summary:")
             self.log(f"   Tests run: {self.tests_run}")
