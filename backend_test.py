@@ -142,12 +142,27 @@ print('User and session created successfully');
             self.log(f"   User: {user_data.get('name', 'Unknown')}")
             self.log(f"   Email: {user_data.get('email', 'Unknown')}")
         
+        # Don't logout yet - we need the session for other tests
+        return success
+    
+    def test_logout(self):
+        """Test logout functionality"""
+        self.log("\n📋 Testing Logout...")
+        
         # Test logout
-        self.run_test(
+        success, _ = self.run_test(
             "Logout",
             "POST",
             "auth/logout",
             200
+        )
+        
+        # Test that we're actually logged out
+        self.run_test(
+            "Verify Logout (Should Fail)",
+            "GET",
+            "auth/me",
+            401
         )
         
         return success
