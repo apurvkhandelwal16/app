@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, HTTPException, Cookie, Response, Request
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -6,9 +6,11 @@ import os
 import logging
 from pathlib import Path
 from pydantic import BaseModel, Field, ConfigDict
-from typing import List
+from typing import List, Optional, Dict, Any
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+import aiohttp
+from emergentintegrations.llm.chat import LlmChat, UserMessage
 
 
 ROOT_DIR = Path(__file__).parent
@@ -25,46 +27,611 @@ app = FastAPI()
 # Create a router with the /api prefix
 api_router = APIRouter(prefix="/api")
 
+# Emergent LLM Key
+EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
 
-# Define Models
-class StatusCheck(BaseModel):
-    model_config = ConfigDict(extra="ignore")  # Ignore MongoDB's _id field
+# Auth URLs
+EMERGENT_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
+
+
+# ============= MODELS =============
+class User(BaseModel):
+    model_config = ConfigDict(extra="ignore", populate_by_name=True)
     
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    client_name: str
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    email: str
+    name: str
+    picture: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-class StatusCheckCreate(BaseModel):
-    client_name: str
 
-# Add your routes to the router instead of directly to app
-@api_router.get("/")
-async def root():
-    return {"message": "Hello World"}
+class UserSession(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    user_id: str
+    session_token: str
+    expires_at: datetime
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
-@api_router.post("/status", response_model=StatusCheck)
-async def create_status_check(input: StatusCheckCreate):
-    status_dict = input.model_dump()
-    status_obj = StatusCheck(**status_dict)
-    
-    # Convert to dict and serialize datetime to ISO string for MongoDB
-    doc = status_obj.model_dump()
-    doc['timestamp'] = doc['timestamp'].isoformat()
-    
-    _ = await db.status_checks.insert_one(doc)
-    return status_obj
 
-@api_router.get("/status", response_model=List[StatusCheck])
-async def get_status_checks():
-    # Exclude MongoDB's _id field from the query results
-    status_checks = await db.status_checks.find({}, {"_id": 0}).to_list(1000)
+class SessionCreate(BaseModel):
+    session_id: str
+
+
+class HealthProfile(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     
-    # Convert ISO string timestamps back to datetime objects
-    for check in status_checks:
-        if isinstance(check['timestamp'], str):
-            check['timestamp'] = datetime.fromisoformat(check['timestamp'])
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    age: int
+    gender: str
+    family_history: List[str] = Field(default_factory=list)
+    comorbidities: List[str] = Field(default_factory=list)
+    lifestyle_factors: Dict[str, Any] = Field(default_factory=dict)
+    medications: List[str] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class HealthProfileCreate(BaseModel):
+    age: int
+    gender: str
+    family_history: List[str]
+    comorbidities: List[str]
+    lifestyle_factors: Dict[str, Any]
+    medications: List[str]
+
+
+class ScreeningRecommendation(BaseModel):
+    model_config = ConfigDict(extra="ignore")
     
-    return status_checks
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    test_name: str
+    category: str
+    frequency: str
+    next_due_date: datetime
+    priority: str
+    guideline_source: str
+    reason: str
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class TestResult(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+    
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    user_id: str
+    test_name: str
+    result_date: datetime
+    result_status: str
+    notes: Optional[str] = None
+    is_abnormal: bool = False
+    file_url: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+class TestResultCreate(BaseModel):
+    test_name: str
+    result_date: datetime
+    result_status: str
+    notes: Optional[str] = None
+    is_abnormal: bool = False
+
+
+# ============= AUTH HELPERS =============
+async def get_current_user(request: Request, session_token: Optional[str] = Cookie(None)) -> Optional[User]:
+    """Get current user from session token (cookie or header)"""
+    # Try cookie first
+    token = session_token
+    
+    # Fallback to Authorization header
+    if not token:
+        auth_header = request.headers.get('Authorization')
+        if auth_header and auth_header.startswith('Bearer '):
+            token = auth_header.replace('Bearer ', '')
+    
+    if not token:
+        return None
+    
+    # Find session
+    session = await db.user_sessions.find_one({
+        "session_token": token,
+        "expires_at": {"$gt": datetime.now(timezone.utc).isoformat()}
+    })
+    
+    if not session:
+        return None
+    
+    # Find user
+    user_doc = await db.users.find_one({"id": session["user_id"]}, {"_id": 0})
+    if not user_doc:
+        return None
+    
+    # Convert ISO string back to datetime
+    if isinstance(user_doc['created_at'], str):
+        user_doc['created_at'] = datetime.fromisoformat(user_doc['created_at'])
+    
+    return User(**user_doc)
+
+
+# ============= AUTH ROUTES =============
+@api_router.post("/auth/session")
+async def create_session(session_create: SessionCreate, response: Response):
+    """Exchange session_id for session_token and user data"""
+    async with aiohttp.ClientSession() as http_session:
+        try:
+            async with http_session.get(
+                EMERGENT_SESSION_URL,
+                headers={"X-Session-ID": session_create.session_id}
+            ) as resp:
+                if resp.status != 200:
+                    raise HTTPException(status_code=401, detail="Invalid session ID")
+                
+                data = await resp.json()
+                
+                # Check if user exists
+                existing_user = await db.users.find_one({"email": data["email"]}, {"_id": 0})
+                
+                if not existing_user:
+                    # Create new user
+                    user = User(
+                        email=data["email"],
+                        name=data["name"],
+                        picture=data.get("picture")
+                    )
+                    user_dict = user.model_dump()
+                    user_dict['created_at'] = user_dict['created_at'].isoformat()
+                    await db.users.insert_one(user_dict)
+                else:
+                    # Convert existing user
+                    if isinstance(existing_user['created_at'], str):
+                        existing_user['created_at'] = datetime.fromisoformat(existing_user['created_at'])
+                    user = User(**existing_user)
+                
+                # Create session
+                session = UserSession(
+                    user_id=user.id,
+                    session_token=data["session_token"],
+                    expires_at=datetime.now(timezone.utc) + timedelta(days=7)
+                )
+                
+                session_dict = session.model_dump()
+                session_dict['expires_at'] = session_dict['expires_at'].isoformat()
+                session_dict['created_at'] = session_dict['created_at'].isoformat()
+                await db.user_sessions.insert_one(session_dict)
+                
+                # Set cookie
+                response.set_cookie(
+                    key="session_token",
+                    value=session.session_token,
+                    httponly=True,
+                    secure=True,
+                    samesite="none",
+                    path="/",
+                    max_age=7*24*60*60
+                )
+                
+                return {
+                    "user": user.model_dump(),
+                    "session_token": session.session_token
+                }
+        except Exception as e:
+            logging.error(f"Session creation error: {e}")
+            raise HTTPException(status_code=500, detail="Session creation failed")
+
+
+@api_router.get("/auth/me")
+async def get_me(request: Request, session_token: Optional[str] = Cookie(None)):
+    """Get current user info"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return user
+
+
+@api_router.post("/auth/logout")
+async def logout(request: Request, response: Response, session_token: Optional[str] = Cookie(None)):
+    """Logout user"""
+    token = session_token
+    if not token:
+        auth_header = request.headers.get('Authorization')
+        if auth_header and auth_header.startswith('Bearer '):
+            token = auth_header.replace('Bearer ', '')
+    
+    if token:
+        await db.user_sessions.delete_one({"session_token": token})
+    
+    response.delete_cookie("session_token", path="/")
+    return {"message": "Logged out successfully"}
+
+
+# ============= HEALTH PROFILE ROUTES =============
+@api_router.post("/health-profile", response_model=HealthProfile)
+async def create_or_update_health_profile(
+    profile_create: HealthProfileCreate,
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Create or update health profile"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    # Check if profile exists
+    existing = await db.health_profiles.find_one({"user_id": user.id}, {"_id": 0})
+    
+    if existing:
+        # Update
+        update_data = profile_create.model_dump()
+        update_data['updated_at'] = datetime.now(timezone.utc).isoformat()
+        await db.health_profiles.update_one(
+            {"user_id": user.id},
+            {"$set": update_data}
+        )
+        existing.update(update_data)
+        if isinstance(existing['created_at'], str):
+            existing['created_at'] = datetime.fromisoformat(existing['created_at'])
+        if isinstance(existing['updated_at'], str):
+            existing['updated_at'] = datetime.fromisoformat(existing['updated_at'])
+        return HealthProfile(**existing)
+    else:
+        # Create new
+        profile = HealthProfile(
+            user_id=user.id,
+            **profile_create.model_dump()
+        )
+        profile_dict = profile.model_dump()
+        profile_dict['created_at'] = profile_dict['created_at'].isoformat()
+        profile_dict['updated_at'] = profile_dict['updated_at'].isoformat()
+        await db.health_profiles.insert_one(profile_dict)
+        return profile
+
+
+@api_router.get("/health-profile", response_model=Optional[HealthProfile])
+async def get_health_profile(
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Get user's health profile"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    profile = await db.health_profiles.find_one({"user_id": user.id}, {"_id": 0})
+    if not profile:
+        return None
+    
+    # Convert dates
+    if isinstance(profile['created_at'], str):
+        profile['created_at'] = datetime.fromisoformat(profile['created_at'])
+    if isinstance(profile['updated_at'], str):
+        profile['updated_at'] = datetime.fromisoformat(profile['updated_at'])
+    
+    return HealthProfile(**profile)
+
+
+@api_router.post("/health-profile/analyze")
+async def analyze_health_risk(
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Analyze health risk using GPT-5"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    profile = await db.health_profiles.find_one({"user_id": user.id}, {"_id": 0})
+    if not profile:
+        raise HTTPException(status_code=404, detail="Health profile not found")
+    
+    # Create prompt for GPT-5
+    prompt = f"""
+Based on this health profile, provide a comprehensive risk assessment:
+
+Age: {profile['age']}
+Gender: {profile['gender']}
+Family History: {', '.join(profile['family_history']) if profile['family_history'] else 'None reported'}
+Comorbidities: {', '.join(profile['comorbidities']) if profile['comorbidities'] else 'None reported'}
+Lifestyle Factors: {profile['lifestyle_factors']}
+Medications: {', '.join(profile['medications']) if profile['medications'] else 'None reported'}
+
+Provide:
+1. Overall health risk level (Low/Moderate/High)
+2. Key risk factors identified
+3. Top 3-5 preventive screening recommendations
+4. Lifestyle modification suggestions
+
+Keep the response concise and actionable.
+"""
+    
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"health-analysis-{user.id}",
+            system_message="You are a preventive health specialist AI. Provide evidence-based health risk assessments and screening recommendations."
+        ).with_model("openai", "gpt-5")
+        
+        response = await chat.send_message(UserMessage(text=prompt))
+        
+        return {
+            "analysis": response,
+            "generated_at": datetime.now(timezone.utc).isoformat()
+        }
+    except Exception as e:
+        logging.error(f"Health analysis error: {e}")
+        raise HTTPException(status_code=500, detail="Health analysis failed")
+
+
+# ============= SCREENING ROUTES =============
+@api_router.post("/screenings/generate")
+async def generate_screening_plan(
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Generate personalized screening plan using GPT-5"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    profile = await db.health_profiles.find_one({"user_id": user.id}, {"_id": 0})
+    if not profile:
+        raise HTTPException(status_code=404, detail="Health profile not found")
+    
+    prompt = f"""
+Based on international guidelines (USPSTF, WHO, NICE), generate a comprehensive preventive screening plan for:
+
+Age: {profile['age']}
+Gender: {profile['gender']}
+Family History: {', '.join(profile['family_history']) if profile['family_history'] else 'None'}
+Comorbidities: {', '.join(profile['comorbidities']) if profile['comorbidities'] else 'None'}
+
+For each recommended screening test, provide:
+1. Test name
+2. Category (e.g., Cancer, Cardiovascular, Metabolic, General)
+3. Recommended frequency
+4. Priority (High/Medium/Low)
+5. Guideline source (USPSTF/WHO/NICE)
+6. Brief reason for recommendation
+
+Format as JSON array with this structure:
+[
+  {{
+    "test_name": "Blood Pressure",
+    "category": "Cardiovascular",
+    "frequency": "Annually",
+    "priority": "High",
+    "guideline_source": "USPSTF",
+    "reason": "Essential for cardiovascular risk assessment"
+  }}
+]
+
+Provide 8-12 evidence-based screening recommendations.
+"""
+    
+    try:
+        chat = LlmChat(
+            api_key=EMERGENT_LLM_KEY,
+            session_id=f"screening-plan-{user.id}",
+            system_message="You are a preventive health specialist. Generate evidence-based screening recommendations following international guidelines. Always respond with valid JSON."
+        ).with_model("openai", "gpt-5")
+        
+        response = await chat.send_message(UserMessage(text=prompt))
+        
+        # Parse JSON response
+        import json
+        # Extract JSON from response (may have markdown code blocks)
+        response_text = response.strip()
+        if '```json' in response_text:
+            response_text = response_text.split('```json')[1].split('```')[0].strip()
+        elif '```' in response_text:
+            response_text = response_text.split('```')[1].split('```')[0].strip()
+        
+        screenings_data = json.loads(response_text)
+        
+        # Delete existing screenings for this user
+        await db.screening_recommendations.delete_many({"user_id": user.id})
+        
+        # Create screening recommendations
+        created_screenings = []
+        for screening in screenings_data:
+            # Calculate next due date based on frequency
+            next_due = datetime.now(timezone.utc)
+            frequency_lower = screening['frequency'].lower()
+            if 'annual' in frequency_lower or 'year' in frequency_lower:
+                next_due = next_due + timedelta(days=30)  # Start in 1 month
+            elif 'month' in frequency_lower:
+                if '6' in frequency_lower:
+                    next_due = next_due + timedelta(days=30)
+                else:
+                    next_due = next_due + timedelta(days=14)
+            elif 'week' in frequency_lower:
+                next_due = next_due + timedelta(days=7)
+            else:
+                next_due = next_due + timedelta(days=30)
+            
+            rec = ScreeningRecommendation(
+                user_id=user.id,
+                test_name=screening['test_name'],
+                category=screening['category'],
+                frequency=screening['frequency'],
+                next_due_date=next_due,
+                priority=screening['priority'],
+                guideline_source=screening['guideline_source'],
+                reason=screening['reason']
+            )
+            
+            rec_dict = rec.model_dump()
+            rec_dict['next_due_date'] = rec_dict['next_due_date'].isoformat()
+            rec_dict['created_at'] = rec_dict['created_at'].isoformat()
+            await db.screening_recommendations.insert_one(rec_dict)
+            created_screenings.append(rec)
+        
+        return {
+            "message": "Screening plan generated successfully",
+            "screenings_count": len(created_screenings),
+            "screenings": created_screenings
+        }
+        
+    except Exception as e:
+        logging.error(f"Screening generation error: {e}")
+        raise HTTPException(status_code=500, detail=f"Screening generation failed: {str(e)}")
+
+
+@api_router.get("/screenings", response_model=List[ScreeningRecommendation])
+async def get_screenings(
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Get all screening recommendations"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    screenings = await db.screening_recommendations.find(
+        {"user_id": user.id},
+        {"_id": 0}
+    ).to_list(1000)
+    
+    for screening in screenings:
+        if isinstance(screening['next_due_date'], str):
+            screening['next_due_date'] = datetime.fromisoformat(screening['next_due_date'])
+        if isinstance(screening['created_at'], str):
+            screening['created_at'] = datetime.fromisoformat(screening['created_at'])
+    
+    return [ScreeningRecommendation(**s) for s in screenings]
+
+
+@api_router.get("/screenings/alerts")
+async def get_screening_alerts(
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Get upcoming and overdue screening alerts"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    now = datetime.now(timezone.utc)
+    upcoming_threshold = now + timedelta(days=30)
+    
+    all_screenings = await db.screening_recommendations.find(
+        {"user_id": user.id},
+        {"_id": 0}
+    ).to_list(1000)
+    
+    overdue = []
+    upcoming = []
+    
+    for screening in all_screenings:
+        if isinstance(screening['next_due_date'], str):
+            screening['next_due_date'] = datetime.fromisoformat(screening['next_due_date'])
+        if isinstance(screening['created_at'], str):
+            screening['created_at'] = datetime.fromisoformat(screening['created_at'])
+        
+        due_date = screening['next_due_date']
+        
+        if due_date < now:
+            overdue.append(screening)
+        elif due_date <= upcoming_threshold:
+            upcoming.append(screening)
+    
+    return {
+        "overdue": [ScreeningRecommendation(**s) for s in overdue],
+        "upcoming": [ScreeningRecommendation(**s) for s in upcoming],
+        "overdue_count": len(overdue),
+        "upcoming_count": len(upcoming)
+    }
+
+
+@api_router.put("/screenings/{screening_id}/complete")
+async def mark_screening_complete(
+    screening_id: str,
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Mark screening as completed and update next due date"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    screening = await db.screening_recommendations.find_one(
+        {"id": screening_id, "user_id": user.id},
+        {"_id": 0}
+    )
+    
+    if not screening:
+        raise HTTPException(status_code=404, detail="Screening not found")
+    
+    # Calculate next due date
+    frequency_lower = screening['frequency'].lower()
+    if 'annual' in frequency_lower or 'year' in frequency_lower:
+        next_due = datetime.now(timezone.utc) + timedelta(days=365)
+    elif '6 month' in frequency_lower:
+        next_due = datetime.now(timezone.utc) + timedelta(days=180)
+    elif 'month' in frequency_lower:
+        next_due = datetime.now(timezone.utc) + timedelta(days=30)
+    elif 'week' in frequency_lower:
+        next_due = datetime.now(timezone.utc) + timedelta(days=7)
+    else:
+        next_due = datetime.now(timezone.utc) + timedelta(days=365)
+    
+    await db.screening_recommendations.update_one(
+        {"id": screening_id},
+        {"$set": {"next_due_date": next_due.isoformat()}}
+    )
+    
+    return {"message": "Screening marked as complete", "next_due_date": next_due.isoformat()}
+
+
+# ============= TEST RESULTS ROUTES =============
+@api_router.post("/test-results", response_model=TestResult)
+async def create_test_result(
+    result_create: TestResultCreate,
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Add a test result"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    result = TestResult(
+        user_id=user.id,
+        **result_create.model_dump()
+    )
+    
+    result_dict = result.model_dump()
+    result_dict['result_date'] = result_dict['result_date'].isoformat()
+    result_dict['created_at'] = result_dict['created_at'].isoformat()
+    await db.test_results.insert_one(result_dict)
+    
+    return result
+
+
+@api_router.get("/test-results", response_model=List[TestResult])
+async def get_test_results(
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Get all test results"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    results = await db.test_results.find(
+        {"user_id": user.id},
+        {"_id": 0}
+    ).sort("result_date", -1).to_list(1000)
+    
+    for result in results:
+        if isinstance(result['result_date'], str):
+            result['result_date'] = datetime.fromisoformat(result['result_date'])
+        if isinstance(result['created_at'], str):
+            result['created_at'] = datetime.fromisoformat(result['created_at'])
+    
+    return [TestResult(**r) for r in results]
+
 
 # Include the router in the main app
 app.include_router(api_router)
