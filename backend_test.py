@@ -401,7 +401,8 @@ print('Test data cleaned up');
             if self.failed_tests:
                 self.log(f"\n❌ Failed Tests:")
                 for test in self.failed_tests:
-                    self.log(f"   - {test['test']}: {test.get('error', f\"Status {test.get('actual')} (expected {test.get('expected')})\")}") 
+                    error_msg = test.get('error', f"Status {test.get('actual')} (expected {test.get('expected')})")
+                    self.log(f"   - {test['test']}: {error_msg}") 
             
             # Determine overall success
             critical_success = auth_success and profile_success and results_success
