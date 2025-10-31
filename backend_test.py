@@ -423,7 +423,7 @@ print('Test data cleaned up');
                     self.log(f"   - {test['test']}: {error_msg}") 
             
             # Determine overall success
-            critical_success = auth_success and profile_success and results_success
+            critical_success = auth_success and profile_success and results_success and logout_success
             
             if critical_success:
                 self.log("\n✅ All critical API endpoints working!")
