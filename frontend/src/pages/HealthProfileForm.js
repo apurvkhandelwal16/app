@@ -6,9 +6,43 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
 import { axiosInstance } from '@/App';
 import { toast } from 'sonner';
 import { ArrowLeft, Save, TrendingUp, Loader2 } from 'lucide-react';
+
+// Common conditions for checkboxes
+const COMMON_CONDITIONS = [
+  { value: 'Hypertension', label: 'Hypertension (High Blood Pressure)' },
+  { value: 'Type 2 Diabetes', label: 'Type 2 Diabetes' },
+  { value: 'Type 1 Diabetes', label: 'Type 1 Diabetes' },
+  { value: 'Coronary Artery Disease', label: 'Coronary Artery Disease (CAD)' },
+  { value: 'Heart Disease', label: 'Heart Disease' },
+  { value: 'Stroke', label: 'Stroke' },
+  { value: 'Hypothyroidism', label: 'Hypothyroidism' },
+  { value: 'Hyperthyroidism', label: 'Hyperthyroidism' },
+  { value: 'Asthma', label: 'Asthma' },
+  { value: 'COPD', label: 'COPD (Chronic Obstructive Pulmonary Disease)' },
+  { value: 'Kidney Disease', label: 'Kidney Disease' },
+  { value: 'Liver Disease', label: 'Liver Disease' },
+  { value: 'Osteoporosis', label: 'Osteoporosis' },
+  { value: 'Arthritis', label: 'Arthritis' },
+  { value: 'Depression', label: 'Depression' },
+  { value: 'Anxiety', label: 'Anxiety Disorder' }
+];
+
+const CANCER_TYPES = [
+  { value: 'Breast Cancer', label: 'Breast Cancer' },
+  { value: 'Prostate Cancer', label: 'Prostate Cancer' },
+  { value: 'Colon Cancer', label: 'Colon/Colorectal Cancer' },
+  { value: 'Lung Cancer', label: 'Lung Cancer' },
+  { value: 'Skin Cancer', label: 'Skin Cancer (Melanoma)' },
+  { value: 'Ovarian Cancer', label: 'Ovarian Cancer' },
+  { value: 'Pancreatic Cancer', label: 'Pancreatic Cancer' },
+  { value: 'Stomach Cancer', label: 'Stomach Cancer' },
+  { value: 'Leukemia', label: 'Leukemia' },
+  { value: 'Lymphoma', label: 'Lymphoma' }
+];
 
 function HealthProfileForm({ user }) {
   const navigate = useNavigate();
