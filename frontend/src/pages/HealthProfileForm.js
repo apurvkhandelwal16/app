@@ -369,7 +369,10 @@ function HealthProfileForm({ user }) {
                   id="medications"
                   placeholder="Enter medications separated by commas (e.g., Metformin, Lisinopril)"
                   value={formData.medications.join(', ')}
-                  onChange={(e) => handleArrayInput('medications', e.target.value)}
+                  onChange={(e) => {
+                    const items = e.target.value.split(',').map(item => item.trim()).filter(item => item);
+                    setFormData(prev => ({ ...prev, medications: items }));
+                  }}
                   className="mt-1"
                   rows={3}
                 />
