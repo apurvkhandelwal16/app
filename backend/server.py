@@ -701,10 +701,14 @@ async def get_analytics_overview(
     request: Request,
     session_token: Optional[str] = Cookie(None)
 ):
-    """Get analytics overview - total users, profiles, screenings, etc."""
+    """Get analytics overview - ADMIN ONLY"""
     user = await get_current_user(request, session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    # Check admin access
+    if not await is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin access required")
     
     # Count totals
     total_users = await db.users.count_documents({})
