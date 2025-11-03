@@ -4,7 +4,7 @@ import { Heart, Calendar, TrendingUp, Shield, Activity, Bell } from 'lucide-reac
 
 const EMERGENT_AUTH_URL = "https://auth.emergentagent.com";
 const REDIRECT_URL = window.location.origin + "/dashboard";
-const LOGO_URL = "https://customer-assets.emergentagent.com/job_prevbuddy/artifacts/f46054mm_ChatGPT%20Image%20Nov%203%2C%202025%20at%2010_57_28%20PM.png";
+const LOGO_URL = "https://customer-assets.emergentagent.com/job_prevbuddy/artifacts/00mvtvc0_image.png";
 
 function LandingPage() {
   const handleGoogleLogin = () => {
