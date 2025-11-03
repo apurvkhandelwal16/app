@@ -658,6 +658,124 @@ async def mark_screening_complete(
     return {"message": "Screening marked as complete", "next_due_date": next_due.isoformat()}
 
 
+# ============= ANALYTICS ROUTES =============
+@api_router.get("/analytics/overview")
+async def get_analytics_overview(
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Get analytics overview - total users, profiles, screenings, etc."""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    # Count totals
+    total_users = await db.users.count_documents({})
+    total_profiles = await db.health_profiles.count_documents({})
+    total_screenings = await db.screening_recommendations.count_documents({})
+    total_test_results = await db.test_results.count_documents({})
+    
+    # Active users (logged in last 7 days)
+    seven_days_ago = datetime.now(timezone.utc) - timedelta(days=7)
+    active_users_7d = await db.user_sessions.count_documents({
+        "created_at": {"$gte": seven_days_ago.isoformat()}
+    })
+    
+    # Active users (logged in last 30 days)
+    thirty_days_ago = datetime.now(timezone.utc) - timedelta(days=30)
+    active_users_30d = await db.user_sessions.count_documents({
+        "created_at": {"$gte": thirty_days_ago.isoformat()}
+    })
+    
+    # Get user registration trend (last 30 days)
+    users_list = await db.users.find({}, {"_id": 0, "created_at": 1}).to_list(10000)
+    
+    registration_by_date = {}
+    for user_doc in users_list:
+        created_at = user_doc.get('created_at')
+        if isinstance(created_at, str):
+            created_at = datetime.fromisoformat(created_at)
+        if created_at and created_at >= thirty_days_ago:
+            date_key = created_at.strftime('%Y-%m-%d')
+            registration_by_date[date_key] = registration_by_date.get(date_key, 0) + 1
+    
+    # Get screening categories distribution
+    screenings_list = await db.screening_recommendations.find({}, {"_id": 0, "category": 1}).to_list(10000)
+    category_counts = {}
+    for screening in screenings_list:
+        category = screening.get('category', 'Unknown')
+        category_counts[category] = category_counts.get(category, 0) + 1
+    
+    # Get test results with abnormal flags
+    abnormal_results = await db.test_results.count_documents({"is_abnormal": True})
+    normal_results = total_test_results - abnormal_results
+    
+    return {
+        "total_users": total_users,
+        "total_profiles": total_profiles,
+        "total_screenings": total_screenings,
+        "total_test_results": total_test_results,
+        "active_users_7d": active_users_7d,
+        "active_users_30d": active_users_30d,
+        "registration_trend": registration_by_date,
+        "screening_categories": category_counts,
+        "test_results_breakdown": {
+            "normal": normal_results,
+            "abnormal": abnormal_results
+        },
+        "profile_completion_rate": round((total_profiles / total_users * 100) if total_users > 0 else 0, 1)
+    }
+
+
+@api_router.get("/analytics/users")
+async def get_user_analytics(
+    request: Request,
+    session_token: Optional[str] = Cookie(None)
+):
+    """Get detailed user analytics"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    # Get all users with their data
+    users_list = await db.users.find({}, {"_id": 0, "id": 1, "email": 1, "name": 1, "created_at": 1}).to_list(10000)
+    
+    # Enrich with profile and activity data
+    user_details = []
+    for user_doc in users_list:
+        user_id = user_doc.get('id')
+        
+        # Check if profile exists
+        has_profile = await db.health_profiles.count_documents({"user_id": user_id}) > 0
+        
+        # Count screenings and results
+        screening_count = await db.screening_recommendations.count_documents({"user_id": user_id})
+        result_count = await db.test_results.count_documents({"user_id": user_id})
+        
+        # Get last session
+        last_session = await db.user_sessions.find_one(
+            {"user_id": user_id},
+            {"_id": 0, "created_at": 1},
+            sort=[("created_at", -1)]
+        )
+        
+        user_details.append({
+            "user_id": user_id,
+            "email": user_doc.get('email'),
+            "name": user_doc.get('name'),
+            "created_at": user_doc.get('created_at'),
+            "has_profile": has_profile,
+            "screening_count": screening_count,
+            "result_count": result_count,
+            "last_active": last_session.get('created_at') if last_session else None
+        })
+    
+    return {
+        "users": user_details,
+        "total_count": len(user_details)
+    }
+
+
 # ============= TEST RESULTS ROUTES =============
 @api_router.post("/test-results", response_model=TestResult)
 async def create_test_result(
