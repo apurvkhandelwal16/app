@@ -164,6 +164,23 @@ async def get_current_user(request: Request, session_token: Optional[str] = Cook
     return User(**user_doc)
 
 
+async def is_admin(user: User) -> bool:
+    """Check if user is admin (email whitelist OR is_admin flag in database)"""
+    if not user:
+        return False
+    
+    # Check email whitelist
+    if user.email in ADMIN_EMAILS:
+        return True
+    
+    # Check database flag
+    user_doc = await db.users.find_one({"id": user.id}, {"_id": 0, "is_admin": 1})
+    if user_doc and user_doc.get('is_admin', False):
+        return True
+    
+    return False
+
+
 # ============= AUTH ROUTES =============
 @api_router.post("/auth/session")
 async def create_session(session_create: SessionCreate, response: Response):
