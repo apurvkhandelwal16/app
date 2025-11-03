@@ -253,7 +253,24 @@ async def get_me(request: Request, session_token: Optional[str] = Cookie(None)):
     user = await get_current_user(request, session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    return user
+    
+    # Add is_admin flag to response
+    admin_status = await is_admin(user)
+    user_dict = user.model_dump()
+    user_dict['is_admin'] = admin_status
+    
+    return user_dict
+
+
+@api_router.get("/auth/is-admin")
+async def check_admin(request: Request, session_token: Optional[str] = Cookie(None)):
+    """Check if current user is admin"""
+    user = await get_current_user(request, session_token)
+    if not user:
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    admin_status = await is_admin(user)
+    return {"is_admin": admin_status}
 
 
 @api_router.post("/auth/logout")
