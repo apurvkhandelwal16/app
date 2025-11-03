@@ -6,6 +6,8 @@ import { axiosInstance } from '@/App';
 import { toast } from 'sonner';
 import { Calendar, AlertCircle, CheckCircle, User, LogOut, FileText, TrendingUp, Activity } from 'lucide-react';
 
+const LOGO_URL = "https://customer-assets.emergentagent.com/job_prevbuddy/artifacts/f46054mm_ChatGPT%20Image%20Nov%203%2C%202025%20at%2010_57_28%20PM.png";
+
 function Dashboard({ user, setIsAuthenticated }) {
   const navigate = useNavigate();
   const [alerts, setAlerts] = useState({ overdue: [], upcoming: [], overdue_count: 0, upcoming_count: 0 });
@@ -57,13 +59,7 @@ function Dashboard({ user, setIsAuthenticated }) {
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-gradient-to-br from-teal-600 to-blue-600 rounded-xl flex items-center justify-center">
-                <Activity className="w-6 h-6 text-white" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-gray-800">HealthScreen</h1>
-                <p className="text-xs text-gray-500">Preventive Care Companion</p>
-              </div>
+              <img src={LOGO_URL} alt="LeadTime Healthcare" className="h-10 w-auto" />
             </div>
             <div className="flex items-center gap-4">
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-white rounded-full border border-gray-200">

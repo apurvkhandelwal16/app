@@ -4,6 +4,7 @@ import { Heart, Calendar, TrendingUp, Shield, Activity, Bell } from 'lucide-reac
 
 const EMERGENT_AUTH_URL = "https://auth.emergentagent.com";
 const REDIRECT_URL = window.location.origin + "/dashboard";
+const LOGO_URL = "https://customer-assets.emergentagent.com/job_prevbuddy/artifacts/f46054mm_ChatGPT%20Image%20Nov%203%2C%202025%20at%2010_57_28%20PM.png";
 
 function LandingPage() {
   const handleGoogleLogin = () => {
@@ -15,8 +16,16 @@ function LandingPage() {
       {/* Hero Section */}
       <div className="container mx-auto px-4 py-16">
         <div className="max-w-5xl mx-auto">
-          {/* Header */}
+          {/* Header with Logo */}
           <div className="text-center mb-16 fade-in">
+            <div className="flex justify-center mb-8">
+              <img 
+                src={LOGO_URL} 
+                alt="LeadTime Healthcare" 
+                className="h-24 w-auto"
+              />
+            </div>
+            
             <div className="inline-flex items-center gap-2 mb-6 px-4 py-2 bg-white/70 backdrop-blur-sm rounded-full border border-teal-200">
               <Heart className="w-4 h-4 text-teal-600" />
               <span className="text-sm font-medium text-teal-700">AI-Powered Preventive Health</span>
