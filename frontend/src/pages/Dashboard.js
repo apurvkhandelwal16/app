@@ -172,7 +172,7 @@ function Dashboard({ user, setIsAuthenticated }) {
         </div>
 
         {/* Action Buttons */}
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div className={`grid sm:grid-cols-2 ${isAdmin ? 'lg:grid-cols-4' : 'lg:grid-cols-3'} gap-4 mb-8`}>
           <Button
             data-testid="manage-profile-btn"
             onClick={() => navigate('/profile')}
@@ -203,15 +203,17 @@ function Dashboard({ user, setIsAuthenticated }) {
             <span className="font-semibold">Test Results</span>
           </Button>
 
-          <Button
-            data-testid="analytics-btn"
-            onClick={() => navigate('/analytics')}
-            className="h-24 bg-white hover:bg-gray-50 text-gray-800 border border-gray-200 rounded-xl flex flex-col items-center justify-center gap-2 card-hover"
-            variant="outline"
-          >
-            <BarChart3 className="w-6 h-6 text-orange-600" />
-            <span className="font-semibold">Analytics</span>
-          </Button>
+          {isAdmin && (
+            <Button
+              data-testid="analytics-btn"
+              onClick={() => navigate('/analytics')}
+              className="h-24 bg-white hover:bg-gray-50 text-gray-800 border border-gray-200 rounded-xl flex flex-col items-center justify-center gap-2 card-hover"
+              variant="outline"
+            >
+              <BarChart3 className="w-6 h-6 text-orange-600" />
+              <span className="font-semibold">Analytics</span>
+            </Button>
+          )}
         </div>
 
         {/* Overdue Tests */}
