@@ -2,9 +2,9 @@ import React from 'react';
 import { Button } from '@/components/ui/button';
 import { Heart, Calendar, TrendingUp, Shield, Activity, Bell } from 'lucide-react';
 
-const EMERGENT_AUTH_URL = "https://auth.emergentagent.com";
+const EMERGENT_AUTH_URL = process.env.REACT_APP_AUTH_URL || "https://auth.emergentagent.com";
 const REDIRECT_URL = window.location.origin + "/dashboard";
-const LOGO_URL = "https://customer-assets.emergentagent.com/job_prevbuddy/artifacts/00mvtvc0_image.png";
+const LOGO_URL = process.env.REACT_APP_LOGO_URL || "https://customer-assets.emergentagent.com/job_prevbuddy/artifacts/00mvtvc0_image.png";
 
 function LandingPage() {
   const handleGoogleLogin = () => {
