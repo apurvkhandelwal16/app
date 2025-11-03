@@ -238,30 +238,132 @@ function HealthProfileForm({ user }) {
 
               {/* Family History */}
               <div>
-                <Label htmlFor="family_history">Family History</Label>
-                <Textarea
-                  data-testid="family-history-input"
-                  id="family_history"
-                  placeholder="Enter conditions separated by commas (e.g., Diabetes, Heart Disease, Cancer)"
-                  value={formData.family_history.join(', ')}
-                  onChange={(e) => handleArrayInput('family_history', e.target.value)}
-                  className="mt-1"
-                  rows={3}
-                />
+                <Label className="text-base font-semibold mb-3 block">Family History</Label>
+                <p className="text-sm text-gray-600 mb-4">Select conditions that run in your family</p>
+                
+                {/* Common Conditions */}
+                <div className="space-y-4 mb-4">
+                  <div>
+                    <Label className="text-sm font-medium text-gray-700 mb-2 block">Common Chronic Conditions</Label>
+                    <div className="grid sm:grid-cols-2 gap-3 p-4 bg-gray-50 rounded-lg">
+                      {COMMON_CONDITIONS.map((condition) => (
+                        <div key={condition.value} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`family-${condition.value}`}
+                            checked={formData.family_history.includes(condition.value)}
+                            onCheckedChange={(checked) => handleCheckboxChange('family_history', condition.value, checked)}
+                          />
+                          <label
+                            htmlFor={`family-${condition.value}`}
+                            className="text-sm cursor-pointer leading-tight"
+                          >
+                            {condition.label}
+                          </label>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  
+                  {/* Cancer Types */}
+                  <div>
+                    <Label className="text-sm font-medium text-gray-700 mb-2 block">Cancer History</Label>
+                    <div className="grid sm:grid-cols-2 gap-3 p-4 bg-gray-50 rounded-lg">
+                      {CANCER_TYPES.map((cancer) => (
+                        <div key={cancer.value} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`family-cancer-${cancer.value}`}
+                            checked={formData.family_history.includes(cancer.value)}
+                            onCheckedChange={(checked) => handleCheckboxChange('family_history', cancer.value, checked)}
+                          />
+                          <label
+                            htmlFor={`family-cancer-${cancer.value}`}
+                            className="text-sm cursor-pointer leading-tight"
+                          >
+                            {cancer.label}
+                          </label>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                
+                {/* Custom Entry */}
+                <div>
+                  <Label htmlFor="custom_family_history" className="text-sm font-medium text-gray-700">Other conditions (not listed above)</Label>
+                  <Input
+                    data-testid="family-history-input"
+                    id="custom_family_history"
+                    placeholder="Enter other conditions separated by commas"
+                    value={customFamilyHistory}
+                    onChange={(e) => setCustomFamilyHistory(e.target.value)}
+                    className="mt-1"
+                  />
+                </div>
               </div>
 
               {/* Comorbidities */}
               <div>
-                <Label htmlFor="comorbidities">Existing Conditions</Label>
-                <Textarea
-                  data-testid="comorbidities-input"
-                  id="comorbidities"
-                  placeholder="Enter conditions separated by commas (e.g., Hypertension, Type 2 Diabetes)"
-                  value={formData.comorbidities.join(', ')}
-                  onChange={(e) => handleArrayInput('comorbidities', e.target.value)}
-                  className="mt-1"
-                  rows={3}
-                />
+                <Label className="text-base font-semibold mb-3 block">Existing Medical Conditions</Label>
+                <p className="text-sm text-gray-600 mb-4">Select conditions you currently have</p>
+                
+                {/* Common Conditions */}
+                <div className="space-y-4 mb-4">
+                  <div>
+                    <Label className="text-sm font-medium text-gray-700 mb-2 block">Common Chronic Conditions</Label>
+                    <div className="grid sm:grid-cols-2 gap-3 p-4 bg-blue-50 rounded-lg">
+                      {COMMON_CONDITIONS.map((condition) => (
+                        <div key={condition.value} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`comorbid-${condition.value}`}
+                            checked={formData.comorbidities.includes(condition.value)}
+                            onCheckedChange={(checked) => handleCheckboxChange('comorbidities', condition.value, checked)}
+                          />
+                          <label
+                            htmlFor={`comorbid-${condition.value}`}
+                            className="text-sm cursor-pointer leading-tight"
+                          >
+                            {condition.label}
+                          </label>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                  
+                  {/* Cancer Types */}
+                  <div>
+                    <Label className="text-sm font-medium text-gray-700 mb-2 block">Cancer Diagnosis</Label>
+                    <div className="grid sm:grid-cols-2 gap-3 p-4 bg-blue-50 rounded-lg">
+                      {CANCER_TYPES.map((cancer) => (
+                        <div key={cancer.value} className="flex items-center space-x-2">
+                          <Checkbox
+                            id={`comorbid-cancer-${cancer.value}`}
+                            checked={formData.comorbidities.includes(cancer.value)}
+                            onCheckedChange={(checked) => handleCheckboxChange('comorbidities', cancer.value, checked)}
+                          />
+                          <label
+                            htmlFor={`comorbid-cancer-${cancer.value}`}
+                            className="text-sm cursor-pointer leading-tight"
+                          >
+                            {cancer.label}
+                          </label>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                
+                {/* Custom Entry */}
+                <div>
+                  <Label htmlFor="custom_comorbidities" className="text-sm font-medium text-gray-700">Other conditions (not listed above)</Label>
+                  <Input
+                    data-testid="comorbidities-input"
+                    id="custom_comorbidities"
+                    placeholder="Enter other conditions separated by commas"
+                    value={customComorbidities}
+                    onChange={(e) => setCustomComorbidities(e.target.value)}
+                    className="mt-1"
+                  />
+                </div>
               </div>
 
               {/* Medications */}
