@@ -33,6 +33,9 @@ EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
 # Auth URLs
 EMERGENT_SESSION_URL = os.environ.get('EMERGENT_SESSION_URL', 'https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data')
 
+# Admin emails
+ADMIN_EMAILS = set(email.strip() for email in os.environ.get('ADMIN_EMAILS', '').split(',') if email.strip())
+
 
 # ============= MODELS =============
 class User(BaseModel):
