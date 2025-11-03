@@ -82,6 +82,14 @@ function HealthProfileForm({ user }) {
           lifestyle_factors: response.data.lifestyle_factors || formData.lifestyle_factors,
           medications: response.data.medications || []
         });
+        
+        // Extract custom conditions not in predefined lists
+        const allConditions = [...COMMON_CONDITIONS.map(c => c.value), ...CANCER_TYPES.map(c => c.value)];
+        const customFamily = (response.data.family_history || []).filter(item => !allConditions.includes(item));
+        const customComorbid = (response.data.comorbidities || []).filter(item => !allConditions.includes(item));
+        
+        setCustomFamilyHistory(customFamily.join(', '));
+        setCustomComorbidities(customComorbid.join(', '));
       }
     } catch (error) {
       console.error('Failed to fetch profile:', error);
@@ -90,11 +98,38 @@ function HealthProfileForm({ user }) {
     }
   };
 
+  const handleCheckboxChange = (field, value, checked) => {
+    setFormData(prev => {
+      const currentList = prev[field];
+      if (checked) {
+        return { ...prev, [field]: [...currentList, value] };
+      } else {
+        return { ...prev, [field]: currentList.filter(item => item !== value) };
+      }
+    });
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setSaving(true);
     try {
-      await axiosInstance.post('/health-profile', formData);
+      // Merge checkbox selections with custom entries
+      const customFamilyList = customFamilyHistory
+        .split(',')
+        .map(item => item.trim())
+        .filter(item => item);
+      const customComorbidList = customComorbidities
+        .split(',')
+        .map(item => item.trim())
+        .filter(item => item);
+      
+      const submitData = {
+        ...formData,
+        family_history: [...formData.family_history, ...customFamilyList],
+        comorbidities: [...formData.comorbidities, ...customComorbidList]
+      };
+      
+      await axiosInstance.post('/health-profile', submitData);
       toast.success('Health profile saved successfully!');
       
       // Generate screening plan if not already done
