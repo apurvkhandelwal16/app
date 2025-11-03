@@ -13,6 +13,7 @@ function Dashboard({ user, setIsAuthenticated }) {
   const [alerts, setAlerts] = useState({ overdue: [], upcoming: [], overdue_count: 0, upcoming_count: 0 });
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isAdmin, setIsAdmin] = useState(false);
 
   useEffect(() => {
     fetchData();
@@ -20,12 +21,14 @@ function Dashboard({ user, setIsAuthenticated }) {
 
   const fetchData = async () => {
     try {
-      const [alertsRes, profileRes] = await Promise.all([
+      const [alertsRes, profileRes, adminRes] = await Promise.all([
         axiosInstance.get('/screenings/alerts'),
-        axiosInstance.get('/health-profile')
+        axiosInstance.get('/health-profile'),
+        axiosInstance.get('/auth/is-admin').catch(() => ({ data: { is_admin: false } }))
       ]);
       setAlerts(alertsRes.data);
       setProfile(profileRes.data);
+      setIsAdmin(adminRes.data.is_admin);
     } catch (error) {
       console.error('Failed to fetch data:', error);
     } finally {
