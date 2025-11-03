@@ -59,7 +59,7 @@ function Dashboard({ user, setIsAuthenticated }) {
         <div className="container mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <img src={LOGO_URL} alt="LeadTime Healthcare" className="h-10 w-auto" />
+              <img src={LOGO_URL} alt="LeadTime Healthcare" className="h-12 w-auto" />
             </div>
             <div className="flex items-center gap-4">
               <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-white rounded-full border border-gray-200">
