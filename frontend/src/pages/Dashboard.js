@@ -6,7 +6,7 @@ import { axiosInstance } from '@/App';
 import { toast } from 'sonner';
 import { Calendar, AlertCircle, CheckCircle, User, LogOut, FileText, TrendingUp, Activity } from 'lucide-react';
 
-const LOGO_URL = "https://customer-assets.emergentagent.com/job_prevbuddy/artifacts/00mvtvc0_image.png";
+const LOGO_URL = process.env.REACT_APP_LOGO_URL || "https://customer-assets.emergentagent.com/job_prevbuddy/artifacts/00mvtvc0_image.png";
 
 function Dashboard({ user, setIsAuthenticated }) {
   const navigate = useNavigate();
