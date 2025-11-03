@@ -598,6 +598,7 @@ Provide 8-12 evidence-based screening recommendations.
         return {
             "message": "Screening plan generated successfully",
             "screenings_count": len(created_screenings),
+            "method": method_used,
             "screenings": created_screenings
         }
         
