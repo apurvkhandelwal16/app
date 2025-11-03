@@ -31,7 +31,7 @@ api_router = APIRouter(prefix="/api")
 EMERGENT_LLM_KEY = os.environ.get('EMERGENT_LLM_KEY')
 
 # Auth URLs
-EMERGENT_SESSION_URL = "https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data"
+EMERGENT_SESSION_URL = os.environ.get('EMERGENT_SESSION_URL', 'https://demobackend.emergentagent.com/auth/v1/env/oauth/session-data')
 
 
 # ============= MODELS =============
