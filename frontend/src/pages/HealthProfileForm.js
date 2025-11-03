@@ -63,6 +63,8 @@ function HealthProfileForm({ user }) {
     },
     medications: []
   });
+  const [customFamilyHistory, setCustomFamilyHistory] = useState('');
+  const [customComorbidities, setCustomComorbidities] = useState('');
 
   useEffect(() => {
     fetchProfile();
