@@ -773,10 +773,14 @@ async def get_user_analytics(
     request: Request,
     session_token: Optional[str] = Cookie(None)
 ):
-    """Get detailed user analytics"""
+    """Get detailed user analytics - ADMIN ONLY"""
     user = await get_current_user(request, session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    # Check admin access
+    if not await is_admin(user):
+        raise HTTPException(status_code=403, detail="Admin access required")
     
     # Get all users with their data
     users_list = await db.users.find({}, {"_id": 0, "id": 1, "email": 1, "name": 1, "created_at": 1}).to_list(10000)
