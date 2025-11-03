@@ -370,12 +370,120 @@ Keep the response concise and actionable.
 
 
 # ============= SCREENING ROUTES =============
+def get_guideline_based_screenings(age, gender, comorbidities, family_history):
+    """Fallback: Generate screenings based on evidence-based guidelines"""
+    screenings = []
+    
+    # Universal screenings
+    screenings.append({
+        "test_name": "Blood Pressure",
+        "category": "Cardiovascular",
+        "frequency": "Annually",
+        "priority": "High",
+        "guideline_source": "USPSTF",
+        "reason": "Essential for cardiovascular risk assessment for all adults"
+    })
+    
+    screenings.append({
+        "test_name": "Lipid Panel",
+        "category": "Cardiovascular",
+        "frequency": "Every 5 years",
+        "priority": "High" if age >= 40 else "Medium",
+        "guideline_source": "USPSTF",
+        "reason": "Assesses cholesterol levels and heart disease risk"
+    })
+    
+    # Age and gender-specific
+    if age >= 45:
+        screenings.append({
+            "test_name": "Fasting Blood Glucose / HbA1c",
+            "category": "Metabolic",
+            "frequency": "Every 3 years",
+            "priority": "High",
+            "guideline_source": "USPSTF",
+            "reason": "Diabetes screening recommended for adults 40-70 with overweight/obesity"
+        })
+    
+    if age >= 50:
+        screenings.append({
+            "test_name": "Colorectal Cancer Screening",
+            "category": "Cancer",
+            "frequency": "Annually (FIT) or Every 10 years (Colonoscopy)",
+            "priority": "High",
+            "guideline_source": "USPSTF",
+            "reason": "Recommended for adults 50-75 years for colorectal cancer prevention"
+        })
+    
+    if gender == "female":
+        if age >= 21:
+            screenings.append({
+                "test_name": "Cervical Cancer Screening (Pap Smear)",
+                "category": "Cancer",
+                "frequency": "Every 3 years",
+                "priority": "High" if age < 65 else "Medium",
+                "guideline_source": "USPSTF",
+                "reason": "Recommended for women 21-65 years"
+            })
+        if age >= 40:
+            screenings.append({
+                "test_name": "Mammogram",
+                "category": "Cancer",
+                "frequency": "Every 1-2 years",
+                "priority": "High",
+                "guideline_source": "USPSTF",
+                "reason": "Breast cancer screening for women 40-74 years"
+            })
+    
+    if gender == "male" and age >= 55:
+        screenings.append({
+            "test_name": "Abdominal Aortic Aneurysm Screening",
+            "category": "Cardiovascular",
+            "frequency": "Once",
+            "priority": "Medium",
+            "guideline_source": "USPSTF",
+            "reason": "One-time screening for men 65-75 who have ever smoked"
+        })
+    
+    # Risk-based
+    if "Diabetes" in family_history or "Diabetes" in comorbidities:
+        if not any(s["test_name"] == "Fasting Blood Glucose / HbA1c" for s in screenings):
+            screenings.append({
+                "test_name": "Fasting Blood Glucose / HbA1c",
+                "category": "Metabolic",
+                "frequency": "Annually",
+                "priority": "High",
+                "guideline_source": "WHO",
+                "reason": "Family history of diabetes increases risk"
+            })
+    
+    if "Hypertension" in comorbidities:
+        screenings.append({
+            "test_name": "Kidney Function Tests",
+            "category": "Metabolic",
+            "frequency": "Annually",
+            "priority": "Medium",
+            "guideline_source": "NICE",
+            "reason": "Monitor kidney function in patients with hypertension"
+        })
+    
+    if age >= 65:
+        screenings.append({
+            "test_name": "Bone Density Scan (DEXA)",
+            "category": "General",
+            "frequency": "Every 2 years",
+            "priority": "High" if gender == "female" else "Medium",
+            "guideline_source": "USPSTF",
+            "reason": "Osteoporosis screening for adults 65 and older"
+        })
+    
+    return screenings
+
 @api_router.post("/screenings/generate")
 async def generate_screening_plan(
     request: Request,
     session_token: Optional[str] = Cookie(None)
 ):
-    """Generate personalized screening plan using GPT-5"""
+    """Generate personalized screening plan using AI or guideline-based fallback"""
     user = await get_current_user(request, session_token)
     if not user:
         raise HTTPException(status_code=401, detail="Not authenticated")
