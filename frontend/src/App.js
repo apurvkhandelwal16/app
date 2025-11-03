@@ -128,6 +128,14 @@ function App() {
                   </ProtectedRoute>
                 }
               />
+              <Route
+                path="/analytics"
+                element={
+                  <ProtectedRoute isAuthenticated={isAuthenticated}>
+                    <Analytics user={user} />
+                  </ProtectedRoute>
+                }
+              />
             </Routes>
           )}
         </AuthHandler>
