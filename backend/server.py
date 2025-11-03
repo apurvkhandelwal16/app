@@ -492,71 +492,16 @@ async def generate_screening_plan(
     if not profile:
         raise HTTPException(status_code=404, detail="Health profile not found")
     
-    # Try AI-based generation first, fallback to guideline-based
-    screenings_data = None
+    # Use guideline-based recommendations (fallback due to budget constraints)
+    screenings_data = get_guideline_based_screenings(
+        profile['age'], 
+        profile['gender'],
+        profile.get('comorbidities', []),
+        profile.get('family_history', [])
+    )
     method_used = "guideline-based"
     
     try:
-        prompt = f"""
-Based on international guidelines (USPSTF, WHO, NICE), generate a comprehensive preventive screening plan for:
-
-Age: {profile['age']}
-Gender: {profile['gender']}
-Family History: {', '.join(profile['family_history']) if profile['family_history'] else 'None'}
-Comorbidities: {', '.join(profile['comorbidities']) if profile['comorbidities'] else 'None'}
-
-For each recommended screening test, provide:
-1. Test name
-2. Category (e.g., Cancer, Cardiovascular, Metabolic, General)
-3. Recommended frequency
-4. Priority (High/Medium/Low)
-5. Guideline source (USPSTF/WHO/NICE)
-6. Brief reason for recommendation
-
-Format as JSON array with this structure:
-[
-  {{
-    "test_name": "Blood Pressure",
-    "category": "Cardiovascular",
-    "frequency": "Annually",
-    "priority": "High",
-    "guideline_source": "USPSTF",
-    "reason": "Essential for cardiovascular risk assessment"
-  }}
-]
-
-Provide 8-12 evidence-based screening recommendations.
-"""
-        
-        chat = LlmChat(
-            api_key=EMERGENT_LLM_KEY,
-            session_id=f"screening-plan-{user.id}",
-            system_message="You are a preventive health specialist. Generate evidence-based screening recommendations following international guidelines. Always respond with valid JSON."
-        ).with_model("openai", "gpt-5")
-        
-        response = await chat.send_message(UserMessage(text=prompt))
-        
-        # Parse JSON response
-        import json
-        response_text = response.strip()
-        if '```json' in response_text:
-            response_text = response_text.split('```json')[1].split('```')[0].strip()
-        elif '```' in response_text:
-            response_text = response_text.split('```')[1].split('```')[0].strip()
-        
-        screenings_data = json.loads(response_text)
-        method_used = "AI-powered"
-        
-    except Exception as e:
-        logging.warning(f"AI screening generation failed, using guideline-based fallback: {e}")
-        # Fallback to guideline-based recommendations
-        screenings_data = get_guideline_based_screenings(
-            profile['age'], 
-            profile['gender'],
-            profile.get('comorbidities', []),
-            profile.get('family_history', [])
-        )
-        
         # Delete existing screenings for this user
         await db.screening_recommendations.delete_many({"user_id": user.id})
         
