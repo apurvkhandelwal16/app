@@ -492,7 +492,12 @@ async def generate_screening_plan(
     if not profile:
         raise HTTPException(status_code=404, detail="Health profile not found")
     
-    prompt = f"""
+    # Try AI-based generation first, fallback to guideline-based
+    screenings_data = None
+    method_used = "guideline-based"
+    
+    try:
+        prompt = f"""
 Based on international guidelines (USPSTF, WHO, NICE), generate a comprehensive preventive screening plan for:
 
 Age: {profile['age']}
@@ -522,8 +527,7 @@ Format as JSON array with this structure:
 
 Provide 8-12 evidence-based screening recommendations.
 """
-    
-    try:
+        
         chat = LlmChat(
             api_key=EMERGENT_LLM_KEY,
             session_id=f"screening-plan-{user.id}",
@@ -534,7 +538,6 @@ Provide 8-12 evidence-based screening recommendations.
         
         # Parse JSON response
         import json
-        # Extract JSON from response (may have markdown code blocks)
         response_text = response.strip()
         if '```json' in response_text:
             response_text = response_text.split('```json')[1].split('```')[0].strip()
@@ -542,6 +545,17 @@ Provide 8-12 evidence-based screening recommendations.
             response_text = response_text.split('```')[1].split('```')[0].strip()
         
         screenings_data = json.loads(response_text)
+        method_used = "AI-powered"
+        
+    except Exception as e:
+        logging.warning(f"AI screening generation failed, using guideline-based fallback: {e}")
+        # Fallback to guideline-based recommendations
+        screenings_data = get_guideline_based_screenings(
+            profile['age'], 
+            profile['gender'],
+            profile.get('comorbidities', []),
+            profile.get('family_history', [])
+        )
         
         # Delete existing screenings for this user
         await db.screening_recommendations.delete_many({"user_id": user.id})
