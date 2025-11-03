@@ -201,13 +201,13 @@ function Dashboard({ user, setIsAuthenticated }) {
           </Button>
 
           <Button
-            data-testid="risk-analysis-btn"
-            onClick={() => navigate('/profile')}
+            data-testid="analytics-btn"
+            onClick={() => navigate('/analytics')}
             className="h-24 bg-white hover:bg-gray-50 text-gray-800 border border-gray-200 rounded-xl flex flex-col items-center justify-center gap-2 card-hover"
             variant="outline"
           >
-            <TrendingUp className="w-6 h-6 text-emerald-600" />
-            <span className="font-semibold">Risk Analysis</span>
+            <BarChart3 className="w-6 h-6 text-orange-600" />
+            <span className="font-semibold">Analytics</span>
           </Button>
         </div>
 
