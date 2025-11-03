@@ -26,7 +26,12 @@ function Analytics({ user }) {
       setUsers(usersRes.data.users);
     } catch (error) {
       console.error('Failed to fetch analytics:', error);
-      toast.error('Failed to load analytics');
+      if (error.response?.status === 403) {
+        toast.error('Admin access required');
+        navigate('/dashboard');
+      } else {
+        toast.error('Failed to load analytics');
+      }
     } finally {
       setLoading(false);
     }
