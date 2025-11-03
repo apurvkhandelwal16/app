@@ -22,7 +22,7 @@ function LandingPage() {
               <img 
                 src={LOGO_URL} 
                 alt="LeadTime Healthcare" 
-                className="h-24 w-auto"
+                className="h-32 w-auto"
               />
             </div>
             
