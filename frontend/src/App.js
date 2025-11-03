@@ -9,6 +9,7 @@ import Dashboard from "@/pages/Dashboard";
 import HealthProfileForm from "@/pages/HealthProfileForm";
 import ScreeningsCalendar from "@/pages/ScreeningsCalendar";
 import TestResults from "@/pages/TestResults";
+import Analytics from "@/pages/Analytics";
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
