@@ -119,6 +119,12 @@ class TestResultCreate(BaseModel):
     is_abnormal: bool = False
 
 
+# ============= BASIC ROUTES =============
+@api_router.get("/")
+async def root():
+    return {"message": "HealthScreen API - Personalized Preventive Health & Screening Companion"}
+
+
 # ============= AUTH HELPERS =============
 async def get_current_user(request: Request, session_token: Optional[str] = Cookie(None)) -> Optional[User]:
     """Get current user from session token (cookie or header)"""
