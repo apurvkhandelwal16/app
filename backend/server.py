@@ -187,14 +187,20 @@ async def create_session(session_create: SessionCreate, response: Response):
     """Exchange session_id for session_token and user data"""
     async with aiohttp.ClientSession() as http_session:
         try:
+            logging.info(f"Attempting to validate session_id with Emergent: {session_create.session_id[:20]}...")
             async with http_session.get(
                 EMERGENT_SESSION_URL,
                 headers={"X-Session-ID": session_create.session_id}
             ) as resp:
+                logging.info(f"Emergent session validation response status: {resp.status}")
+                
                 if resp.status != 200:
+                    error_text = await resp.text()
+                    logging.error(f"Session validation failed with status {resp.status}: {error_text}")
                     raise HTTPException(status_code=401, detail="Invalid session ID")
                 
                 data = await resp.json()
+                logging.info(f"Session validation successful for user: {data.get('email', 'unknown')}")
                 
                 # Check if user exists
                 existing_user = await db.users.find_one({"email": data["email"]}, {"_id": 0})
