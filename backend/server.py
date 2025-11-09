@@ -34,7 +34,7 @@ app = FastAPI()
 # Add CORS middleware IMMEDIATELY after creating app
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, specify your domains
+    allow_origins=["http://localhost:3000"],  # In production, specify your domains
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
